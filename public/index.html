@@ -1,0 +1,367 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Client Lead Management System</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6fb;
+            margin: 0;
+            padding: 25px;
+            color: #222;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        h1 {
+            color: #1e3a8a;
+        }
+
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            color: white;
+            background: #2563eb;
+        }
+
+        .logout {
+            background: #dc2626;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 15px;
+            margin: 25px 0;
+        }
+
+        .card, .section {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+
+        .card h3 {
+            margin: 0 0 12px;
+            color: #555;
+        }
+
+        .card p {
+            font-size: 28px;
+            font-weight: bold;
+            margin: 0;
+            color: #2563eb;
+        }
+
+        input, select {
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            margin: 5px;
+        }
+
+        .form-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .form-row input {
+            flex: 1;
+            min-width: 180px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+            min-width: 850px;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th {
+            background: #eff6ff;
+        }
+
+        .table-wrap {
+            overflow-x: auto;
+        }
+
+        .delete {
+            background: #dc2626;
+        }
+
+        .save {
+            background: #16a34a;
+        }
+
+        .message {
+            margin-top: 12px;
+            color: #dc2626;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>Client Lead Management System</h1>
+    <button class="logout" onclick="logout()">Logout</button>
+</header>
+
+<div class="cards">
+    <div class="card">
+        <h3>Total Leads</h3>
+        <p id="totalLeads">0</p>
+    </div>
+
+    <div class="card">
+        <h3>New Leads</h3>
+        <p id="newLeads">0</p>
+    </div>
+
+    <div class="card">
+        <h3>Contacted Leads</h3>
+        <p id="contactedLeads">0</p>
+    </div>
+
+    <div class="card">
+        <h3>Converted Leads</h3>
+        <p id="convertedLeads">0</p>
+    </div>
+</div>
+
+<div class="section">
+    <h2>Add New Lead</h2>
+
+    <form id="leadForm" class="form-row">
+        <input type="text" id="name" placeholder="Client Name" required>
+        <input type="email" id="email" placeholder="Email Address" required>
+        <input type="text" id="source" placeholder="Source" required>
+        <button type="submit">Add Lead</button>
+    </form>
+
+    <p id="formMessage" class="message"></p>
+</div>
+
+<br>
+
+<div class="section">
+    <h2>All Leads</h2>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Source</th>
+                    <th>Status</th>
+                    <th>Notes</th>
+                    <th>Follow-up</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody id="leadsTable"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    let leads = [];
+
+    async function loadLeads() {
+        try {
+            const response = await fetch("/api/leads");
+
+            if (response.status === 401) {
+                window.location.href = "/login.html";
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error("Unable to load leads");
+            }
+
+            leads = await response.json();
+            displayLeads();
+            updateCounts();
+
+        } catch (error) {
+            document.getElementById("formMessage").textContent =
+                "Unable to load leads. Please try again.";
+        }
+    }
+
+    function displayLeads() {
+        const table = document.getElementById("leadsTable");
+        table.innerHTML = "";
+
+        leads.forEach(lead => {
+            const row = document.createElement("tr");
+
+            row.innerHTML = `
+                <td>${escapeHTML(lead.name)}</td>
+                <td>${escapeHTML(lead.email)}</td>
+                <td>${escapeHTML(lead.source)}</td>
+
+                <td>
+                    <select onchange="updateLead(${lead.id}, 'status', this.value)">
+                        <option value="New" ${lead.status === "New" ? "selected" : ""}>New</option>
+                        <option value="Contacted" ${lead.status === "Contacted" ? "selected" : ""}>Contacted</option>
+                        <option value="Converted" ${lead.status === "Converted" ? "selected" : ""}>Converted</option>
+                    </select>
+                </td>
+
+                <td>
+                    <input type="text" id="notes-${lead.id}"
+                        value="${escapeHTML(lead.notes || "")}"
+                        placeholder="Add notes">
+                </td>
+
+                <td>
+                    <input type="date" id="follow-${lead.id}"
+                        value="${escapeHTML(lead.followUp || "")}">
+                </td>
+
+                <td>
+                    <button class="save" onclick="saveDetails(${lead.id})">Save</button>
+                    <button class="delete" onclick="deleteLead(${lead.id})">Delete</button>
+                </td>
+            `;
+
+            table.appendChild(row);
+        });
+    }
+
+    function escapeHTML(value) {
+        return String(value).replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[char]);
+    }
+
+    function updateCounts() {
+        document.getElementById("totalLeads").textContent = leads.length;
+
+        document.getElementById("newLeads").textContent =
+            leads.filter(lead => lead.status === "New").length;
+
+        document.getElementById("contactedLeads").textContent =
+            leads.filter(lead => lead.status === "Contacted").length;
+
+        document.getElementById("convertedLeads").textContent =
+            leads.filter(lead => lead.status === "Converted").length;
+    }
+
+    document.getElementById("leadForm").addEventListener("submit", async event => {
+        event.preventDefault();
+
+        const newLead = {
+            name: document.getElementById("name").value,
+            email: document.getElementById("email").value,
+            source: document.getElementById("source").value
+        };
+
+        try {
+            const response = await fetch("/api/leads", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(newLead)
+            });
+
+            if (!response.ok) {
+                throw new Error("Unable to add lead");
+            }
+
+            document.getElementById("leadForm").reset();
+            document.getElementById("formMessage").textContent = "Lead added successfully!";
+            loadLeads();
+
+        } catch (error) {
+            document.getElementById("formMessage").textContent = error.message;
+        }
+    });
+
+    async function updateLead(id, field, value) {
+        await sendUpdate(id, { [field]: value });
+    }
+
+    async function saveDetails(id) {
+        const notes = document.getElementById(`notes-${id}`).value;
+        const followUp = document.getElementById(`follow-${id}`).value;
+
+        await sendUpdate(id, { notes, followUp });
+    }
+
+    async function sendUpdate(id, updates) {
+        try {
+            const response = await fetch(`/api/leads/${id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(updates)
+            });
+
+            if (!response.ok) {
+                throw new Error("Unable to update lead");
+            }
+
+            await loadLeads();
+
+        } catch (error) {
+            alert(error.message);
+        }
+    }
+
+    async function deleteLead(id) {
+        if (!confirm("Are you sure you want to delete this lead?")) return;
+
+        try {
+            const response = await fetch(`/api/leads/${id}`, {
+                method: "DELETE"
+            });
+
+            if (!response.ok) {
+                throw new Error("Unable to delete lead");
+            }
+
+            loadLeads();
+
+        } catch (error) {
+            alert(error.message);
+        }
+    }
+
+    async function logout() {
+        await fetch("/api/logout", { method: "POST" });
+        window.location.href = "/login.html";
+    }
+
+    loadLeads();
+</script>
+
+</body>
+</html>
